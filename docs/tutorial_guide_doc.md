@@ -15,7 +15,7 @@
 
 **Project Advisor:** [Carlos Rojas]
 
-**Date****:** [11/24/2026] \
+**Date****:** [11/29/2026] \
  \
  \
  \
@@ -65,30 +65,79 @@ Google Apps Script Link: [Google Apps Script API](https://script.google.com/home
  \
  \
  \
+ \
+ \
+ \
+ \
 
 
 5. Getting Started on the ?Schedulr? Button in Google Sheets \
  \
 	Use the ?Schedulr? button next to ?Help? on Google Sheets. Displays a list of functions.  \
-<span style="text - decoration: underline;">Click on Clean Preferences</span>
-
  \
-		Parses and normalizes responses from Google Forms. (e.g., rows 11 to 13)
+ \
+ \
+ \
+ \
 
 
 <span style="text - decoration: underline;">Click on Build Faculty Sheet</span> \
  \
 
 
-Extracts faculty availability and maximum load. (e.g., row 3)
+Creates a sheet with all the faculty's unwanted times.
 
 <span style="text - decoration: underline;">Click on Generate Schedule</span> \
  \
 
 
-The schedule is generated based on past inputs and new input. (e.g., row 7). Conflicted schedules land in ?Conflicts?
+The schedule is generated based on past inputs and new inputs under ?Schedule Output?. This will use the courses sheet and create a schedule based on the courses and clean preferences page.
 
-6. Other Commands/Functions Under the ?Schedulr? Button
+6. Getting Started Using the Courses Section \
+ \
+<span style="text - decoration: underline;">Click on Pull Semester Schedule</span> \
+ \
+ \
+		1. Select a semester and course group. \
+ \
+		2. Choose a course group, such as CS or CMPE. \
+ \
+		3. Click Pull to create a new sheet with information pulled from the SJSU course catalog. \
+ \
+ \
+<span style="text - decoration: underline;">Click on Create Blank Schedule \
+</span> \
+ \
+	It will take a chosen schedule and remove the days, time, and instructor while replacing the open seats with the maximum open seats from the ?Rooms?.  \
+ \
+ \
+ \
+<span style="text - decoration: underline;">Click on Fill in Schedule from Responses</span> \
+ \
+	It takes a chosen response from and a new schedule to try to feel the time and course depending on the form response and the timestamp of when the form was filled. \
+<span style="text - decoration: underline;">Rank Priority</span> \
+ \
+	The ?Rank? column is used for staff priority. The admin enters each staff member's rank manually; blank ranks are placed last. (e.g., Rank 1 is highest.) \
+ \
+ \
+ \
+<span style="text - decoration: underline;">Comparing Room(s) \
+ \
+</span>	Comparing rooms will look at the current page the user is on and see if it has days, time, location, and open seats. Then it will compare all courses with an open seat of 0 with any courses with an open seat greater than 2. This will give a list of all courses' rooms that can be swapped. \
+ \
+ \
+ \
+ \
+ \
+ \
+ \
+ \
+ \
+ \
+ \
+
+
+7. Other Commands/Functions Under the ?Schedulr? Button
 
 <span style="text - decoration: underline;">Changing Value(s)</span>
 
@@ -131,8 +180,13 @@ Shows the class building and room numbers with the amount of seats listed for th
 
 
 
-7. *Future Changes*
-
-## References
+8. *Future Changes* \
+ \
+ \
+ \
+ \
+ \
+ \
+References
 
 [1] V. Nguyen, N. Jason, and Y. Satheesh, ?Schedulr,? *Github*, Feb. 06, 2026. https://github.com/SJSU-CMPE-195/group-project-team-67 (accessed Nov. 01, 2026).
