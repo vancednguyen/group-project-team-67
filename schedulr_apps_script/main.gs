@@ -189,6 +189,13 @@ function generateSchedule() {
   const faculty = getNormalizedFaculty_(facultySheet);
   const timeSlots = getNormalizedTimeSlots_();
 
+  // Rank (admin-entered, 1 = highest priority) and course choices are read live from the form responses sheet
+  const ranks = getFormRanks_(rawSheet);
+  faculty.forEach((f) => {
+    f.rank = ranks[f.facultyId] || NO_RANK;
+  });
+  const preferences = getFormPreferences_(rawSheet);
+
   if (!courses.length) throw new Error("Courses sheet has no usable rows.");
   if (!faculty.length) throw new Error("Faculty sheet has no usable rows.");
   if (!timeSlots.length) throw new Error("No usable time slots found.");
@@ -283,6 +290,7 @@ function generateSchedule() {
           course.courseCode,
           bestChoice.timeSlot,
           preferences,
+          picked.rank,
         ),
       ]);
     }
@@ -303,6 +311,61 @@ function generateSchedule() {
     ],
     scheduleRows,
   );
+}
+
+const NO_RANK = 9999; // blank/invalid Rank sorts after every ranked staff member
+
+// { email: rank } from the Rank column; blank/invalid = unranked; lowest rank wins if an email repeats
+function getFormRanks_(rawSheet) {
+  const values = rawSheet.getDataRange().getValues();
+  const headers = values[0].map(normalizeRawFormHeader_);
+  const emailCol = findRawFormHeader_(headers, [
+    "email",
+    "email_address",
+    "e_mail",
+  ]);
+  const rankCol = findRawFormHeader_(headers, ["rank"]);
+  const ranks = {};
+  if (emailCol === -1 || rankCol === -1) return ranks;
+
+  values.slice(1).forEach((row) => {
+    const email = String(row[emailCol] || "")
+      .trim()
+      .toLowerCase();
+    const rank = parseInt(row[rankCol], 10);
+    if (!email || !(rank >= 1)) return;
+    ranks[email] = Math.min(ranks[email] || NO_RANK, rank);
+  });
+  return ranks;
+}
+
+// [{ facultyId, courseCode, preferenceRank, preferredTime }] from the 1st/2nd/3rd choice columns
+function getFormPreferences_(rawSheet) {
+  const columns = getRawFormColumns_(rawSheet);
+  const values = rawSheet.getDataRange().getValues();
+  const seen = {};
+  const prefs = [];
+
+  values.slice(1).forEach((row) => {
+    const email = String(row[columns.email] || "")
+      .trim()
+      .toLowerCase();
+    if (!email) return;
+    columns.preferences.forEach((col, i) => {
+      if (col === -1) return;
+      const code = normalizeCourseCode_(row[col]);
+      const key = email + "|" + code;
+      if (!code || seen[key]) return;
+      seen[key] = true;
+      prefs.push({
+        facultyId: email,
+        courseCode: code,
+        preferenceRank: i + 1,
+        preferredTime: "",
+      });
+    });
+  });
+  return prefs;
 }
 
 function getNormalizedCourses_(sheet) {
@@ -457,10 +520,19 @@ function scoreCandidateChoice_(
   );
   const loadScore = Number(facultyLoad[faculty.facultyId] || 0);
 
-  return prefScore * 100 + timeScore * 10 + loadScore;
+  const rankScore = Math.min(Number(faculty.rank) || NO_RANK, NO_RANK);
+
+  // course preference first, then staff rank (lower number wins ties), then time, then load
+  return prefScore * 1000000 + rankScore * 100 + timeScore * 10 + loadScore;
 }
 
-function buildAssignmentNote_(facultyId, courseCode, timeSlot, preferences) {
+function buildAssignmentNote_(
+  facultyId,
+  courseCode,
+  timeSlot,
+  preferences,
+  rank,
+) {
   const courseRank = getPreferenceScore_(facultyId, courseCode, preferences);
   const timeRank = getPreferredTimeScore_(facultyId, timeSlot, preferences);
 
@@ -470,6 +542,8 @@ function buildAssignmentNote_(facultyId, courseCode, timeSlot, preferences) {
 
   if (timeRank === 0) notes.push("preferred time matched");
   else notes.push("standard slot assigned");
+
+  notes.push(rank && rank < NO_RANK ? "staff rank " + rank : "no staff rank");
 
   return notes.join("; ");
 }
