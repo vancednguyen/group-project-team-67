@@ -163,7 +163,7 @@ function assignSection_(prof, code, sections, usage, how) {
       if (s.fixedUnknown) slot = "any";
       else if (
         fits_(prof, s.preset) &&
-        prof.avail.some((a) => a.key === s.preset.key)
+        prof.avail.some((a) => covers_(a, s.preset))
       )
         slot = s.preset;
     } else {
@@ -380,6 +380,16 @@ function toMin_(t) {
   return h * 60 + parseInt(m[2], 10);
 }
 
+// an availability window covers a section if the section's days are all in the window's
+// days and its start/end fall inside the window (e.g. TR 10:30-11:45 covers TR 10:30-11:20)
+function covers_(avail, slot) {
+  return (
+    slot.dayset.every((d) => avail.dayset.includes(d)) &&
+    avail.start <= slot.start &&
+    slot.end <= avail.end
+  );
+}
+
 function overlap_(a, b) {
   return (
     a.dayset.some((d) => b.dayset.includes(d)) &&
@@ -394,4 +404,73 @@ function nameFromEmail_(e) {
     .split(".")
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(" ");
+}
+
+// On Accept All Changes: if the admin edited Days or Time on the Generated Schedule,
+// rewrite the day/time part of that row's Notes so it matches the sheet and re-check
+// it against the professor's availability. Notes the admin wrote by hand are left alone.
+function refreshScheduleNotes_(ss, ids) {
+  const sheet = ss.getSheetByName(GENERATED_SCHEDULE_SHEET);
+  if (!sheet) return;
+  const { cols } = readSchedule_(sheet);
+  if (cols.notes < 0) return;
+
+  const rows = {};
+  ids.forEach((id) => {
+    const parts = id.split("!");
+    if (parts[0] !== GENERATED_SCHEDULE_SHEET) return;
+    const r = sheet.getRange(parts[1]);
+    const col = r.getColumn() - 1;
+    if (col === cols.days || col === cols.time) rows[r.getRow()] = true;
+  });
+  const rowNums = Object.keys(rows).map(Number);
+  if (!rowNums.length) return;
+
+  const byId = {};
+  try {
+    readProfessors_(getFormResponsesSheet_(ss)).forEach((p) => {
+      byId[p.email.toLowerCase()] = p;
+      byId[nameFromEmail_(p.email).toLowerCase()] = p;
+    });
+  } catch (err) {
+    console.error(err);
+  }
+
+  rowNums.forEach((row) => {
+    const vals = sheet
+      .getRange(row, 1, 1, sheet.getLastColumn())
+      .getValues()[0];
+    const note = String(vals[cols.notes] || "");
+    if (!/^Assigned /.test(note)) return;
+    const parts = note.split("; ");
+    const i = parts.findIndex((x) => /^(existing )?day\/time/.test(x));
+    if (i < 0) return;
+
+    const days = String(vals[cols.days]).trim();
+    const time = String(vals[cols.time]).trim();
+    const slot = parseSlot_(days + " " + time);
+    const prof = byId[String(vals[cols.inst]).trim().toLowerCase()];
+    let text;
+    if (!days || !time) text = "day/time was removed by the admin";
+    else if (!slot || !prof)
+      text =
+        "day/time (" +
+        days +
+        " " +
+        time +
+        ") was changed by the admin and was not checked against availability";
+    else {
+      const ok = prof.avail.some((a) => covers_(a, slot));
+      text =
+        "day/time (" +
+        days +
+        " " +
+        time +
+        ") was changed by the admin and is " +
+        (ok ? "within" : "outside") +
+        " their listed availability";
+    }
+    parts[i] = text;
+    sheet.getRange(row, cols.notes + 1).setValue(parts.join("; "));
+  });
 }

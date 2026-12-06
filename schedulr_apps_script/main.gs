@@ -16,6 +16,7 @@ function onOpen() {
     .addSubMenu(subMenu)
     .addSeparator()
     .addItem("Help / How to use", "showWelcomeGuide")
+    // .addItem("Generate course overview", "generateCourseOverview") // dont need for now
     .addSeparator()
     .addItem("View Change Log", "showChangeLog")
     .addItem("View Changed Rows", "showChangedRows")
@@ -931,6 +932,12 @@ function acceptAllChanges() {
       range.clearNote();
     }
   });
+
+  try {
+    refreshScheduleNotes_(ss, ids);
+  } catch (err) {
+    console.error(err);
+  }
 
   props.deleteProperty("pendingChanges");
   props.deleteProperty("pendingChangeIndex");
