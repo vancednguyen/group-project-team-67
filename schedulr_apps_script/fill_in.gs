@@ -55,6 +55,21 @@ function runFill(respName, schedName) {
   const schedSheet = ss.getSheetByName(schedName);
   const sched = readSchedule_(schedSheet);
 
+  // sections already given to a professor on a previous run count toward their max
+  const byId = {};
+  profs.forEach((p) => {
+    p.existing = 0;
+    byId[p.email.toLowerCase()] = p;
+    byId[nameFromEmail_(p.email).toLowerCase()] = p;
+  });
+  sched.sections.forEach((s) => {
+    const p = s.instructor && byId[s.instructor.toLowerCase()];
+    if (!p) return;
+    p.sections.push(s);
+    if (s.preset) p.slots.push(s.preset);
+    p.existing++;
+  });
+
   // slot usage so far (spreads professors across slots)
   const usage = {};
   sched.sections.forEach((s) => {
@@ -69,11 +84,12 @@ function runFill(respName, schedName) {
       profs.forEach((prof) => tasks.push([prof, p]));
   } else {
     profs.forEach((prof) => {
-      for (let p = 0; p < prof.max; p++) tasks.push([prof, p]);
+      for (let p = prof.existing; p < prof.max; p++) tasks.push([prof, p]);
     });
   }
 
   tasks.forEach(([prof, p]) => {
+    if (p < prof.existing) return; // those picks were made on an earlier run
     if (prof.sections.length >= prof.max || !prof.choices.length) return;
     // choices beyond the 3rd pick cycle back (extra sections of their favorites)
     const pick = prof.picks[p % prof.picks.length];
@@ -196,10 +212,13 @@ function buildNote_(prof, code, how, slot, sec) {
       " " +
       slot.timeText +
       ") is within their availability";
+  const level = /^(n\/?a|)$/i.test(prof.seniority)
+    ? ""
+    : " (" + prof.seniority + ")";
   const rankNote =
     prof.rank === Infinity
-      ? "seniority: " + prof.seniority + ", unranked"
-      : "seniority ranking #" + prof.rank + " (" + prof.seniority + ")";
+      ? "unranked" + level
+      : "seniority ranking #" + prof.rank + level;
   return "Assigned " + code + " as " + how + "; " + timeNote + "; " + rankNote;
 }
 
