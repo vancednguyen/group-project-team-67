@@ -53,6 +53,7 @@ function runFill(respName, schedName) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const profs = readProfessors_(ss.getSheetByName(respName));
   const schedSheet = ss.getSheetByName(schedName);
+  removeWaitlistedColumn_(schedSheet);
   const sched = readSchedule_(schedSheet);
 
   // sections already given to a professor on a previous run count toward their max
@@ -102,7 +103,7 @@ function runFill(respName, schedName) {
 
   // write results
   const c = sched.cols;
-  const notesCol = ensureNotesColumn_(schedSheet, c.wait);
+  const notesCol = ensureNotesColumn_(schedSheet, c.seats);
   let notesRange = null,
     notesVals = null;
   if (sched.sections.length) {
@@ -126,6 +127,7 @@ function runFill(respName, schedName) {
     notesVals[s.row - 2][0] = s.note || "";
   });
   if (notesRange) notesRange.setValues(notesVals);
+  refreshOpenSeats_(ss, schedSheet, c);
 
   const unfilled = sched.sections.filter((s) => !s.instructor && !s.assignedTo);
   const short = profs.filter((p) => p.sections.length < p.max);
@@ -304,6 +306,8 @@ function readSchedule_(sh) {
       days: h.findIndex((x) => /^days?$/.test(x)),
       time: h.findIndex((x) => /^time/.test(x)),
       wait: h.findIndex((x) => /^wait/.test(x)),
+      seats: h.findIndex((x) => /^open\s*seats?/.test(x)),
+      loc: h.findIndex((x) => /^(location|room)/.test(x)),
       notes: h.findIndex((x) => /^notes?$/.test(x)),
     };
     if (c.course >= 0 && c.inst >= 0 && c.days >= 0 && c.time >= 0) {
@@ -473,4 +477,28 @@ function refreshScheduleNotes_(ss, ids) {
     parts[i] = text;
     sheet.getRange(row, cols.notes + 1).setValue(parts.join("; "));
   });
+}
+
+// The Generated Schedule has no Waitlisted column; remove it if the sheet still has one.
+function removeWaitlistedColumn_(sheet) {
+  if (!sheet || sheet.getLastColumn() < 1) return;
+  const h = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  for (let i = h.length - 1; i >= 0; i--) {
+    if (/^wait(list|listed)?$/i.test(String(h[i]).trim()))
+      sheet.deleteColumn(i + 1);
+  }
+}
+
+// Open Seats = student capacity of the room in Location (from the Rooms sheet).
+// Blank location, or a room not in the Rooms sheet, leaves Open Seats blank.
+function refreshOpenSeats_(ss, sheet, cols) {
+  if (cols.seats < 0 || cols.loc < 0) return;
+  const rooms = ss.getSheetByName("Rooms");
+  const last = sheet.getLastRow();
+  if (!rooms || last < 2) return;
+  const cap = cbReadRoomCapacities_(rooms);
+  const loc = sheet.getRange(2, cols.loc + 1, last - 1, 1).getValues();
+  sheet
+    .getRange(2, cols.seats + 1, last - 1, 1)
+    .setValues(loc.map((r) => [cbCapacityFor_(cap, r[0])]));
 }

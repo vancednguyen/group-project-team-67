@@ -99,11 +99,11 @@ function cbCreateBlankSchedule(sourceSheetName) {
     .map((value) => String(value || "").trim());
   let outputColumns = cbFindBlankScheduleColumns_(headers);
 
-  if (outputColumns.waitlisted === -1) {
-    const waitlistedColumn = output.getLastColumn() + 1;
-    output.getRange(1, waitlistedColumn).setValue("Waitlisted");
-    headers.push("Waitlisted");
-    outputColumns.waitlisted = headers.length - 1;
+  // no Waitlisted column on the Generated Schedule
+  if (outputColumns.waitlisted !== -1) {
+    output.deleteColumn(outputColumns.waitlisted + 1);
+    headers.splice(outputColumns.waitlisted, 1);
+    outputColumns = cbFindBlankScheduleColumns_(headers);
   }
 
   // Undergrad only: drop any section numbered above MAX_COURSE_NUMBER (see pull_semester.gs)
@@ -124,7 +124,7 @@ function cbCreateBlankSchedule(sourceSheetName) {
     }
   }
 
-  const notesIdx = ensureNotesColumn_(output, outputColumns.waitlisted);
+  const notesIdx = ensureNotesColumn_(output, outputColumns.openSeats);
   if (headers.length <= notesIdx) headers.push("Notes");
   outputColumns.notes = notesIdx;
 
@@ -132,20 +132,19 @@ function cbCreateBlankSchedule(sourceSheetName) {
   const rowCount = Math.max(0, lastRow - 1);
   const missingRooms = {};
   const openSeatValues = [];
-  const waitlistedValues = [];
 
   if (rowCount) {
     const rows = output.getRange(2, 1, rowCount, headers.length).getValues();
     rows.forEach((row) => {
       const room = cbNormalizeRoom_(row[outputColumns.location]);
-      const capacity = roomCapacities[room];
-      if (capacity === undefined) {
-        openSeatValues.push([""]);
+      const capacity = cbCapacityFor_(
+        roomCapacities,
+        row[outputColumns.location],
+      );
+      if (capacity === "") {
         if (room) missingRooms[room] = true;
-      } else {
-        openSeatValues.push([capacity]);
       }
-      waitlistedValues.push([""]);
+      openSeatValues.push([capacity]);
     });
 
     if (outputColumns.days !== -1) {
@@ -164,9 +163,6 @@ function cbCreateBlankSchedule(sourceSheetName) {
         .getRange(2, outputColumns.openSeats + 1, rowCount, 1)
         .setValues(openSeatValues);
     }
-    output
-      .getRange(2, outputColumns.waitlisted + 1, rowCount, 1)
-      .setValues(waitlistedValues);
     output.getRange(2, notesIdx + 1, rowCount, 1).clearContent();
   }
 
@@ -268,9 +264,9 @@ function cbEscapeHtml_(value) {
     .replace(/'/g, "&#39;");
 }
 
-// Makes sure a "Notes" header sits right after the Waitlisted column.
+// Makes sure a "Notes" header sits right after the anchor column (Open Seats).
 // Returns the 0-based column index of Notes.
-function ensureNotesColumn_(sheet, waitlistedIdx) {
+function ensureNotesColumn_(sheet, anchorIdx) {
   const headers = sheet
     .getRange(1, 1, 1, Math.max(1, sheet.getLastColumn()))
     .getValues()[0]
@@ -283,11 +279,11 @@ function ensureNotesColumn_(sheet, waitlistedIdx) {
   if (existing !== -1) return existing;
 
   let idx;
-  if (waitlistedIdx >= 0 && waitlistedIdx + 1 < sheet.getLastColumn()) {
-    sheet.insertColumnAfter(waitlistedIdx + 1);
-    idx = waitlistedIdx + 1;
-  } else if (waitlistedIdx >= 0) {
-    idx = waitlistedIdx + 1;
+  if (anchorIdx >= 0 && anchorIdx + 1 < sheet.getLastColumn()) {
+    sheet.insertColumnAfter(anchorIdx + 1);
+    idx = anchorIdx + 1;
+  } else if (anchorIdx >= 0) {
+    idx = anchorIdx + 1;
   } else {
     idx = sheet.getLastColumn();
   }
@@ -296,4 +292,16 @@ function ensureNotesColumn_(sheet, waitlistedIdx) {
     .setValue("Notes")
     .setFontWeight("bold");
   return idx;
+}
+
+// Room capacity for a Location cell. Blank location or a room not in the Rooms sheet -> "".
+// A trailing "HYBRID" is ignored so "ENG405 HYBRID" looks up ENG405.
+function cbCapacityFor_(capacities, location) {
+  const room = cbNormalizeRoom_(location);
+  if (!room) return "";
+  const cap =
+    capacities[room] !== undefined
+      ? capacities[room]
+      : capacities[room.replace(/HYBRID$/, "")];
+  return cap === undefined ? "" : cap;
 }
