@@ -139,7 +139,16 @@ function runFill(respName, schedName) {
       ? "Still open (" +
         unfilled.length +
         "):\n" +
-        unfilled.map((s) => "  row " + s.row + ": " + s.code).join("\n") +
+        unfilled
+          .map(
+            (s) =>
+              "  row " +
+              s.row +
+              ": " +
+              s.code +
+              (s.section ? " - " + s.section : ""),
+          )
+          .join("\n") +
         "\n\n"
       : "All sections filled.\n\n") +
     (short.length
@@ -305,6 +314,7 @@ function readSchedule_(sh) {
       inst: h.findIndex((x) => /instructor|professor|faculty/.test(x)),
       days: h.findIndex((x) => /^days?$/.test(x)),
       time: h.findIndex((x) => /^time/.test(x)),
+      section: h.findIndex((x) => /^section/.test(x)),
       wait: h.findIndex((x) => /^wait/.test(x)),
       seats: h.findIndex((x) => /^open\s*seats?/.test(x)),
       loc: h.findIndex((x) => /^(location|room)/.test(x)),
@@ -330,6 +340,7 @@ function readSchedule_(sh) {
     const sec = {
       row: i + 1,
       code,
+      section: cols.section >= 0 ? String(data[i][cols.section]).trim() : "",
       instructor: String(data[i][cols.inst]).trim(),
     };
     if (days && time) {
