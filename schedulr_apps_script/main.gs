@@ -16,7 +16,6 @@ function onOpen() {
     .addSubMenu(subMenu)
     .addSeparator()
     .addItem("Help / How to use", "showWelcomeGuide")
-    // .addItem("Generate course overview", "generateCourseOverview") // dont need for now
     .addSeparator()
     .addItem("View Change Log", "showChangeLog")
     .addItem("View Changed Rows", "showChangedRows")
@@ -177,139 +176,21 @@ function buildFacultySheet() {
   styleOutputSheet_(facultySheet);
 }
 
+// Fills the "Generated Schedule" sheet (instructor, days, time, Notes) from the
+// form responses. Same engine as Courses > Fill in Responses, without the picker.
 function generateSchedule() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-
-  const coursesSheet = mustGetSheet_(ss, "Courses");
+  if (!ss.getSheetByName(GENERATED_SCHEDULE_SHEET)) {
+    SpreadsheetApp.getUi().alert(
+      'No "' +
+        GENERATED_SCHEDULE_SHEET +
+        '" sheet found. Run Courses > Create blank schedule first.',
+    );
+    return;
+  }
   const rawSheet = getFormResponsesSheet_(ss);
-  // Auto-build missing/empty Faculty sheet
-  const facultySheet = ensureFacultySheetReady_(ss, rawSheet);
-
-  const courses = getNormalizedCourses_(coursesSheet);
-  const faculty = getNormalizedFaculty_(facultySheet);
-  const timeSlots = getNormalizedTimeSlots_();
-
-  // Rank (admin-entered, 1 = highest priority) and course choices are read live from the form responses sheet
-  const ranks = getFormRanks_(rawSheet);
-  faculty.forEach((f) => {
-    f.rank = ranks[f.facultyId] || NO_RANK;
-  });
-  const preferences = getFormPreferences_(rawSheet);
-
-  if (!courses.length) throw new Error("Courses sheet has no usable rows.");
-  if (!faculty.length) throw new Error("Faculty sheet has no usable rows.");
-  if (!timeSlots.length) throw new Error("No usable time slots found.");
-
-  const scheduleRows = [];
-  const facultyLoad = {};
-  const facultyAssignments = {};
-
-  faculty.forEach((f) => {
-    facultyLoad[f.facultyId] = 0;
-    facultyAssignments[f.facultyId] = [];
-  });
-
-  const expandedCourses = expandCourses_(courses).sort((a, b) =>
-    compareExpandedCourses_(a, b, preferences),
-  );
-
-  expandedCourses.forEach((course) => {
-    const allowedTerms = course.termsOffered.length
-      ? course.termsOffered
-      : ["Spring"];
-    let bestChoice = null;
-
-    for (const term of allowedTerms) {
-      for (const slot of timeSlots) {
-        if (
-          course.allowedTimeSlots.length &&
-          course.allowedTimeSlots.indexOf(slot) === -1
-        ) {
-          continue;
-        }
-
-        const candidates = faculty
-          .filter((f) => !isUnavailableForSlot_(f, slot))
-          .filter((f) => !hasTimeConflict_(f, term, slot, facultyAssignments))
-          .filter((f) => !isOverloaded_(f, facultyLoad))
-          .sort((a, b) =>
-            compareCandidatesForSlot_(
-              a,
-              b,
-              course,
-              term,
-              slot,
-              preferences,
-              facultyLoad,
-            ),
-          );
-
-        if (candidates.length) {
-          const picked = candidates[0];
-          const score = scoreCandidateChoice_(
-            picked,
-            course,
-            term,
-            slot,
-            preferences,
-            facultyLoad,
-          );
-
-          if (!bestChoice || score < bestChoice.score) {
-            bestChoice = {
-              score: score,
-              faculty: picked,
-              term: term,
-              timeSlot: slot,
-            };
-          }
-        }
-      }
-    }
-
-    if (bestChoice) {
-      const picked = bestChoice.faculty;
-      facultyLoad[picked.facultyId] += 1;
-      facultyAssignments[picked.facultyId].push({
-        term: bestChoice.term,
-        timeSlot: bestChoice.timeSlot,
-        courseCode: course.courseCode,
-        section: course.section,
-      });
-
-      scheduleRows.push([
-        bestChoice.term,
-        course.courseCode,
-        course.courseName,
-        course.section,
-        picked.facultyId,
-        bestChoice.timeSlot,
-        "ASSIGNED",
-        buildAssignmentNote_(
-          picked.facultyId,
-          course.courseCode,
-          bestChoice.timeSlot,
-          preferences,
-          picked.rank,
-        ),
-      ]);
-    }
-  });
-
-  writeSheet_(
-    ss,
-    "ScheduleOutput",
-    [
-      "term",
-      "courseCode",
-      "courseName",
-      "section",
-      "email",
-      "timeSlot",
-      "status",
-      "notes",
-    ],
-    scheduleRows,
+  SpreadsheetApp.getUi().alert(
+    runFill(rawSheet.getName(), GENERATED_SCHEDULE_SHEET),
   );
 }
 
@@ -1061,7 +942,7 @@ function undoAllChanges() {
   const ui = SpreadsheetApp.getUi();
   const resp = ui.alert(
     "Undo tracked changes?",
-    "This steps each tracked cell back by one edit (its most recent change) and updates the note to show whatever history is left. The cell stays highlighted as long as history remains; once it's undone all the way back to its original value, the highlight clears automatically.",
+    "This steps each tracked cell back by one edit (its most recent change) and updates the note to show whatever history is left. The cell stays highlighted as long as history remains; once it's undone all the way back to its original value, the highlight clears automatically. Cells changed by a bulk edit (paste/fill) don't have a captured previous value, so that edit is dropped from the note without changing the cell's value.",
     ui.ButtonSet.YES_NO,
   );
   if (resp !== ui.Button.YES) return;

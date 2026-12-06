@@ -7,7 +7,9 @@ function comparing_rooms_size() {
   if (!values.length) throw new Error("The active sheet is empty.");
 
   const headers = values[0].map((value) => String(value || "").trim());
-  const firstThreeHeaders = headers.slice(0, 3).map((header) => header.toLowerCase());
+  const firstThreeHeaders = headers
+    .slice(0, 3)
+    .map((header) => header.toLowerCase());
   if (
     firstThreeHeaders.length < 3 ||
     firstThreeHeaders[0] !== "course" ||
@@ -134,9 +136,16 @@ function crReadRoomCapacities_(sheet) {
   if (!values.length) throw new Error("The Rooms sheet is empty.");
 
   const headers = values[0].map((value) =>
-    String(value || "").trim().toLowerCase().replace(/\s+/g, "_"),
+    String(value || "")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, "_"),
   );
-  const roomColumn = ucFindColumn_(headers, ["room", "room_name", "building_room"]);
+  const roomColumn = ucFindColumn_(headers, [
+    "room",
+    "room_name",
+    "building_room",
+  ]);
   const seatsColumn = ucFindColumn_(headers, [
     "student_seats",
     "student_seat",
@@ -173,7 +182,9 @@ function crNormalizeTimeText_(value) {
 
 function crNumber_(value) {
   if (typeof value === "number") return value;
-  const text = String(value || "").replace(/,/g, "").trim();
+  const text = String(value || "")
+    .replace(/,/g, "")
+    .trim();
   return text === "" ? NaN : Number(text);
 }
 
@@ -228,6 +239,8 @@ function crShowSwapDialog_(swaps) {
       "</style></head><body>" +
       body +
       "</body></html>",
-  ).setWidth(850).setHeight(500);
+  )
+    .setWidth(850)
+    .setHeight(500);
   SpreadsheetApp.getUi().showModalDialog(html, "Available Room Swaps");
 }

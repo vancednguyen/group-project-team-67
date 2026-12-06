@@ -20,8 +20,8 @@ function showWelcomeGuide() {
          <h3>Getting Started Using the Schedulr Section</h3>
         <ol>
           <li>Use the <b>Schedulr</b> button to select a <b>build faculty sheet</b>. This will create a sheet with all the faculty's unwanted times.</li>
-          <li>Click <b>Generate Schedule</b> to create a new sheet called ScheduleOutput.</li>
-          <li>This will use the Courses sheet and create a schedule based the courses and clean preferences page.</li>
+          <li>Run <b>Courses &gt; Create blank schedule</b> to make the <b>Generated Schedule</b> sheet, then click <b>Generate Schedule</b>.</li>
+          <li>This fills in the instructor, days and time from the form responses and writes a <b>Notes</b> column (after Waitlisted) explaining how each professor got the section, whether the day/time fit their availability, and their seniority ranking.</li>
         </ol>
         <h3>Change Log</h3>
         <ol>
@@ -37,7 +37,7 @@ function showWelcomeGuide() {
           <li>Choose a course group, such as CS or CMPE.</li>
           <li>Click <b>Pull</b> to create a new sheet with information pull from SJSU course catalog.</li>
           <li>Next <b>Create Blank Schedule</b> will take a chosen schedule and remove the days, time and instructor while replaces the opens seats with the maximum open seats from the Rooms sheet</li>
-          <li><b>Fill in Responses</b> will take a choosen response from and New Schedule try to feel the time and course depending on the form response, timestamp of when form was filled out</li>
+          <li><b>Fill in Responses</b> will take a chosen response sheet and the Generated Schedule and try to feel the time and course depending on the form response, timestamp of when form was filled out</li>
           <li>Staff priority comes from the <b>Rank</b> column on the form responses sheet (1 = highest). The admin enters each staff member's rank manually; blank ranks are placed last</li>
           <li>Comparing room will look at the current page the user is on and see if it has a days, time, location and open seats. Then it will compare all courses with open seat of 0 with any courses with an open seat greater than 2. This will give a list of all course's room that can be swapped.
         </ol>

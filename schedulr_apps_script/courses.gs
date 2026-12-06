@@ -71,7 +71,8 @@ function update_courses() {
   const sectionsByCourse = {};
   sjsuSections.forEach((section) => {
     if (!courseCodes[section.course]) return;
-    if (!sectionsByCourse[section.course]) sectionsByCourse[section.course] = [];
+    if (!sectionsByCourse[section.course])
+      sectionsByCourse[section.course] = [];
     sectionsByCourse[section.course].push(section);
   });
 
@@ -112,7 +113,13 @@ function update_courses() {
 
     if (missing.length) {
       const anchor = Math.max.apply(null, courseRows);
-      ucInsertScheduleRows_(scheduleSheet, anchor, headers.length, columns, missing);
+      ucInsertScheduleRows_(
+        scheduleSheet,
+        anchor,
+        headers.length,
+        columns,
+        missing,
+      );
       insertedRows += missing.length;
     }
   });
@@ -125,7 +132,13 @@ function update_courses() {
     const missing = sectionsByCourse[course];
     if (!missing.length) return;
     const anchor = scheduleSheet.getLastRow();
-    ucInsertScheduleRows_(scheduleSheet, anchor, headers.length, columns, missing);
+    ucInsertScheduleRows_(
+      scheduleSheet,
+      anchor,
+      headers.length,
+      columns,
+      missing,
+    );
     insertedRows += missing.length;
   });
 
@@ -143,7 +156,9 @@ function update_courses() {
       ? " No SJSU sections found for: " + missingCourses.join(", ") + "."
       : "") +
     (duplicateRows.length
-      ? " Duplicate Schedule rows were updated: " + duplicateRows.join("; ") + "."
+      ? " Duplicate Schedule rows were updated: " +
+        duplicateRows.join("; ") +
+        "."
       : "");
   SpreadsheetApp.getUi().alert(message);
 }
@@ -151,11 +166,19 @@ function update_courses() {
 function ucReadCourseCodes_(sheet) {
   const values = sheet.getDataRange().getValues();
   if (!values.length) return {};
-  const headers = values[0].map((value) => String(value || "").trim().toLowerCase());
-  const courseColumn = headers.findIndex(
-    (header) => header === "course" || header === "coursecode" || header === "course code",
+  const headers = values[0].map((value) =>
+    String(value || "")
+      .trim()
+      .toLowerCase(),
   );
-  if (courseColumn === -1) throw new Error("Courses must contain a course column.");
+  const courseColumn = headers.findIndex(
+    (header) =>
+      header === "course" ||
+      header === "coursecode" ||
+      header === "course code",
+  );
+  if (courseColumn === -1)
+    throw new Error("Courses must contain a course column.");
 
   const codes = {};
   for (let i = 1; i < values.length; i++) {
@@ -166,10 +189,16 @@ function ucReadCourseCodes_(sheet) {
 }
 
 function ucFindScheduleColumns_(headers) {
-  const lower = headers.map((header) => header.toLowerCase().replace(/\s+/g, "_"));
+  const lower = headers.map((header) =>
+    header.toLowerCase().replace(/\s+/g, "_"),
+  );
   return {
     course: ucFindColumn_(lower, ["course", "course_code", "coursecode"]),
-    section: ucFindColumn_(lower, ["section", "section_number", "sectionnumber"]),
+    section: ucFindColumn_(lower, [
+      "section",
+      "section_number",
+      "sectionnumber",
+    ]),
     days: ucFindColumn_(lower, ["days", "day"]),
     times: ucFindColumn_(lower, ["class_times", "class_time", "times", "time"]),
     instructor: ucFindColumn_(lower, ["instructor", "professor", "faculty"]),
@@ -204,7 +233,13 @@ function ucUpdateScheduleRow_(sheet, rowNumber, columns, section) {
   ucSetIfPresent_(sheet, rowNumber, columns.dates, section.dates);
 }
 
-function ucInsertScheduleRows_(sheet, anchorRow, columnCount, columns, sections) {
+function ucInsertScheduleRows_(
+  sheet,
+  anchorRow,
+  columnCount,
+  columns,
+  sections,
+) {
   sheet.insertRowsAfter(anchorRow, sections.length);
   const newRows = Array.from({ length: sections.length }, () =>
     Array(columnCount).fill(""),
@@ -219,16 +254,20 @@ function ucInsertScheduleRows_(sheet, anchorRow, columnCount, columns, sections)
     if (columns.instructor !== -1) row[columns.instructor] = section.instructor;
     if (columns.location !== -1) row[columns.location] = section.location;
     if (columns.openSeats !== -1) row[columns.openSeats] = section.openSeats;
-    if (columns.classNumber !== -1) row[columns.classNumber] = section.classNumber;
+    if (columns.classNumber !== -1)
+      row[columns.classNumber] = section.classNumber;
     if (columns.mode !== -1) row[columns.mode] = section.mode;
     if (columns.title !== -1) row[columns.title] = section.title;
     if (columns.dates !== -1) row[columns.dates] = section.dates;
   });
-  sheet.getRange(anchorRow + 1, 1, sections.length, columnCount).setValues(newRows);
+  sheet
+    .getRange(anchorRow + 1, 1, sections.length, columnCount)
+    .setValues(newRows);
 }
 
 function ucSetIfPresent_(sheet, rowNumber, columnIndex, value) {
-  if (columnIndex !== -1) sheet.getRange(rowNumber, columnIndex + 1).setValue(value);
+  if (columnIndex !== -1)
+    sheet.getRange(rowNumber, columnIndex + 1).setValue(value);
 }
 
 function ucParseSjsuSchedule_(html) {
@@ -260,7 +299,10 @@ function ucParseSjsuSchedule_(html) {
     const match = sectionText.match(/^(.+?)\s+\(Section\s+([^)]+)\)/i);
     if (!match) return;
 
-    const openSeatsText = (cells[header.openSeats] || "").replace(/[^0-9-]/g, "");
+    const openSeatsText = (cells[header.openSeats] || "").replace(
+      /[^0-9-]/g,
+      "",
+    );
     if (!openSeatsText) return;
 
     sections.push({
@@ -316,7 +358,9 @@ function ucNormalizeCourse_(value) {
 }
 
 function ucNormalizeSection_(value) {
-  const text = String(value || "").trim().toUpperCase();
+  const text = String(value || "")
+    .trim()
+    .toUpperCase();
   const numeric = text.match(/^\d+$/);
   return numeric ? String(Number(text)) : text.replace(/\s+/g, "");
 }

@@ -1,4 +1,3 @@
-
 /**
  * Opens a selector for Pulled_ semester sheets and creates a blank schedule
  * from the selected sheet without overwriting an existing schedule.
@@ -19,8 +18,14 @@ function create_blank_schedule() {
   }
 
   const options = pulledSheets
-    .map((name) => "<option value='" + cbEscapeHtml_(name) + "'>" +
-      cbEscapeHtml_(name) + "</option>")
+    .map(
+      (name) =>
+        "<option value='" +
+        cbEscapeHtml_(name) +
+        "'>" +
+        cbEscapeHtml_(name) +
+        "</option>",
+    )
     .join("");
 
   const html = HtmlService.createHtmlOutput(
@@ -33,8 +38,10 @@ function create_blank_schedule() {
       "</style></head><body>" +
       "<h2>Create Blank Schedule</h2>" +
       "<label for='source'>Pull semester schedule</label>" +
-      "<select id='source'>" + options + "</select>" +
-      "<button id='createButton' onclick='createSchedule()'>Create New Schedule</button>" +
+      "<select id='source'>" +
+      options +
+      "</select>" +
+      "<button id='createButton' onclick='createSchedule()'>Create Generated Schedule</button>" +
       "<div id='status'></div>" +
       "<script>" +
       "function createSchedule(){" +
@@ -47,7 +54,9 @@ function create_blank_schedule() {
       "}).cbCreateBlankSchedule(document.getElementById('source').value);" +
       "}" +
       "</script></body></html>",
-  ).setWidth(420).setHeight(300);
+  )
+    .setWidth(420)
+    .setHeight(300);
 
   SpreadsheetApp.getUi().showModalDialog(html, "Create Blank Schedule");
 }
@@ -65,7 +74,9 @@ function cbCreateBlankSchedule(sourceSheetName) {
 
   const sourceValues = source.getDataRange().getValues();
   if (!sourceValues.length) throw new Error("The selected sheet is empty.");
-  const sourceHeaders = sourceValues[0].map((value) => String(value || "").trim());
+  const sourceHeaders = sourceValues[0].map((value) =>
+    String(value || "").trim(),
+  );
   const columns = cbFindBlankScheduleColumns_(sourceHeaders);
   if (
     columns.course === -1 ||
@@ -78,7 +89,7 @@ function cbCreateBlankSchedule(sourceSheetName) {
     );
   }
 
-  const sheetName = psUniqueSheetName_(ss, "New Schedule");
+  const sheetName = psUniqueSheetName_(ss, GENERATED_SCHEDULE_SHEET);
   const output = source.copyTo(ss);
   output.setName(sheetName);
 
@@ -94,6 +105,28 @@ function cbCreateBlankSchedule(sourceSheetName) {
     headers.push("Waitlisted");
     outputColumns.waitlisted = headers.length - 1;
   }
+
+  // Undergrad only: drop any section numbered above MAX_COURSE_NUMBER (see pull_semester.gs)
+  if (outputColumns.course !== -1 && output.getLastRow() > 1) {
+    const courseVals = output
+      .getRange(2, outputColumns.course + 1, output.getLastRow() - 1, 1)
+      .getValues();
+    // delete from the bottom up, grouping contiguous rows
+    let end = -1;
+    for (let i = courseVals.length - 1; i >= -1; i--) {
+      const grad =
+        i >= 0 && psCourseNumber_(courseVals[i][0]) > MAX_COURSE_NUMBER;
+      if (grad && end === -1) end = i;
+      if (!grad && end !== -1) {
+        output.deleteRows(i + 3, end - i);
+        end = -1;
+      }
+    }
+  }
+
+  const notesIdx = ensureNotesColumn_(output, outputColumns.waitlisted);
+  if (headers.length <= notesIdx) headers.push("Notes");
+  outputColumns.notes = notesIdx;
 
   const lastRow = output.getLastRow();
   const rowCount = Math.max(0, lastRow - 1);
@@ -134,6 +167,7 @@ function cbCreateBlankSchedule(sourceSheetName) {
     output
       .getRange(2, outputColumns.waitlisted + 1, rowCount, 1)
       .setValues(waitlistedValues);
+    output.getRange(2, notesIdx + 1, rowCount, 1).clearContent();
   }
 
   output.getRange(1, 1, 1, headers.length).setFontWeight("bold");
@@ -162,11 +196,21 @@ function cbFindBlankScheduleColumns_(headers) {
     course: cbFindColumn_(normalized, ["course", "course_code", "coursecode"]),
     section: cbFindColumn_(normalized, ["section", "section_number"]),
     days: cbFindColumn_(normalized, ["days", "day"]),
-    times: cbFindColumn_(normalized, ["time", "times", "class_time", "class_times"]),
-    instructor: cbFindColumn_(normalized, ["instructor", "professor", "faculty"]),
+    times: cbFindColumn_(normalized, [
+      "time",
+      "times",
+      "class_time",
+      "class_times",
+    ]),
+    instructor: cbFindColumn_(normalized, [
+      "instructor",
+      "professor",
+      "faculty",
+    ]),
     location: cbFindColumn_(normalized, ["location", "room", "classroom"]),
     openSeats: cbFindColumn_(normalized, ["open_seats", "seats_open"]),
     waitlisted: cbFindColumn_(normalized, ["waitlisted", "waitlist"]),
+    notes: cbFindColumn_(normalized, ["notes", "note"]),
   };
 }
 
@@ -182,7 +226,10 @@ function cbReadRoomCapacities_(sheet) {
   const values = sheet.getDataRange().getValues();
   if (!values.length) throw new Error("The Rooms sheet is empty.");
   const headers = values[0].map((value) =>
-    String(value || "").trim().toLowerCase().replace(/\s+/g, "_"),
+    String(value || "")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, "_"),
   );
   const roomColumn = cbFindColumn_(headers, ["room", "room_name"]);
   const seatsColumn = cbFindColumn_(headers, [
@@ -219,4 +266,34 @@ function cbEscapeHtml_(value) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+// Makes sure a "Notes" header sits right after the Waitlisted column.
+// Returns the 0-based column index of Notes.
+function ensureNotesColumn_(sheet, waitlistedIdx) {
+  const headers = sheet
+    .getRange(1, 1, 1, Math.max(1, sheet.getLastColumn()))
+    .getValues()[0]
+    .map((v) =>
+      String(v || "")
+        .trim()
+        .toLowerCase(),
+    );
+  const existing = headers.findIndex((h) => h === "notes" || h === "note");
+  if (existing !== -1) return existing;
+
+  let idx;
+  if (waitlistedIdx >= 0 && waitlistedIdx + 1 < sheet.getLastColumn()) {
+    sheet.insertColumnAfter(waitlistedIdx + 1);
+    idx = waitlistedIdx + 1;
+  } else if (waitlistedIdx >= 0) {
+    idx = waitlistedIdx + 1;
+  } else {
+    idx = sheet.getLastColumn();
+  }
+  sheet
+    .getRange(1, idx + 1)
+    .setValue("Notes")
+    .setFontWeight("bold");
+  return idx;
 }

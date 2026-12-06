@@ -3,6 +3,8 @@ const ROUND_BY_CHOICE = true; // true: everyone's 1st choice is placed (in prior
 // false: each professor gets all their picks before the next professor starts
 const INSTRUCTOR_AS_NAME = false; // false: writes the email; true: "first.last@sjsu.edu" -> "First Last"
 
+const GENERATED_SCHEDULE_SHEET = "Generated Schedule";
+
 // ---------- UI: pick the two sheets ----------
 function fill_in_responses() {
   const names = SpreadsheetApp.getActiveSpreadsheet()
@@ -74,12 +76,24 @@ function runFill(respName, schedName) {
   tasks.forEach(([prof, p]) => {
     if (prof.sections.length >= prof.max || !prof.choices.length) return;
     // choices beyond the 3rd pick cycle back (extra sections of their favorites)
-    const code = prof.choices[p % prof.choices.length];
-    assignSection_(prof, code, sched.sections, usage);
+    const pick = prof.picks[p % prof.picks.length];
+    const how =
+      p < prof.picks.length
+        ? "their " + pick.label + " choice"
+        : "an extra section of their " + pick.label + " choice";
+    assignSection_(prof, pick.code, sched.sections, usage, how);
   });
 
   // write results
   const c = sched.cols;
+  const notesCol = ensureNotesColumn_(schedSheet, c.wait);
+  let notesRange = null,
+    notesVals = null;
+  if (sched.sections.length) {
+    const lastRow = Math.max(...sched.sections.map((x) => x.row));
+    notesRange = schedSheet.getRange(2, notesCol + 1, lastRow - 1, 1);
+    notesVals = notesRange.getValues();
+  }
   let filled = 0;
   sched.sections.forEach((s) => {
     if (!s.assignedTo) return;
@@ -93,7 +107,9 @@ function runFill(respName, schedName) {
       t.setNumberFormat("@");
       t.setValue(s.outTime);
     }
+    notesVals[s.row - 2][0] = s.note || "";
   });
+  if (notesRange) notesRange.setValues(notesVals);
 
   const unfilled = sched.sections.filter((s) => !s.instructor && !s.assignedTo);
   const short = profs.filter((p) => p.sections.length < p.max);
@@ -120,7 +136,7 @@ function runFill(respName, schedName) {
   );
 }
 
-function assignSection_(prof, code, sections, usage) {
+function assignSection_(prof, code, sections, usage, how) {
   const candidates = sections.filter(
     (s) => !s.instructor && !s.assignedTo && s.code === code,
   );
@@ -152,10 +168,39 @@ function assignSection_(prof, code, sections, usage) {
         s.outTime = slot.timeText;
       }
     }
+    s.note = buildNote_(prof, code, how, slot, s);
     prof.sections.push(s);
     return true;
   }
   return false;
+}
+
+// Notes column text: why this professor got this section, whether the day/time
+// fit their stated availability, and their seniority ranking
+function buildNote_(prof, code, how, slot, sec) {
+  let timeNote;
+  if (slot === "any")
+    timeNote =
+      "day/time was already set on the schedule, so it was not checked against their availability";
+  else if (sec.preset)
+    timeNote =
+      "existing day/time (" +
+      sec.preset.days +
+      " " +
+      sec.preset.timeText +
+      ") is within their availability";
+  else
+    timeNote =
+      "day/time (" +
+      slot.days +
+      " " +
+      slot.timeText +
+      ") is within their availability";
+  const rankNote =
+    prof.rank === Infinity
+      ? "seniority: " + prof.seniority + ", unranked"
+      : "seniority ranking #" + prof.rank + " (" + prof.seniority + ")";
+  return "Assigned " + code + " as " + how + "; " + timeNote + "; " + rankNote;
 }
 
 // not blocked by "cannot teach" and no overlap with their other sections
@@ -182,8 +227,11 @@ function readProfessors_(sh) {
     cannot: col(/cannot/),
     max: col(/maximum/),
     rank: col(/^rank$/),
+    seniority: col(/seniority/),
   };
-  const missing = Object.keys(c).filter((k) => k !== "rank" && c[k] < 0);
+  const missing = Object.keys(c).filter(
+    (k) => k !== "rank" && k !== "seniority" && c[k] < 0,
+  );
   if (missing.length)
     throw new Error(
       "Missing columns in " + sh.getName() + ": " + missing.join(", "),
@@ -197,11 +245,21 @@ function readProfessors_(sh) {
     if (!(rank >= 1)) rank = Infinity; // empty/invalid rank = last
     const t =
       r[c.ts] instanceof Date ? r[c.ts].getTime() : new Date(r[c.ts]).getTime();
+    const picks = [r[c.c1], r[c.c2], r[c.c3]]
+      .map((v, i) => ({
+        code: courseCode_(v),
+        label: ["1st", "2nd", "3rd"][i],
+      }))
+      .filter((x) => x.code);
+    const seniority =
+      (c.seniority >= 0 && String(r[c.seniority]).trim()) || "N/A";
     profs.push({
       email,
       rank,
+      seniority,
+      picks,
       ts: isNaN(t) ? Infinity : t,
-      choices: [r[c.c1], r[c.c2], r[c.c3]].map(courseCode_).filter(Boolean),
+      choices: picks.map((x) => x.code),
       avail: splitSlots_(r[c.avail]),
       cannot: splitSlots_(r[c.cannot]),
       max: parseInt(r[c.max], 10) || 1,
@@ -226,8 +284,10 @@ function readSchedule_(sh) {
       inst: h.findIndex((x) => /instructor|professor|faculty/.test(x)),
       days: h.findIndex((x) => /^days?$/.test(x)),
       time: h.findIndex((x) => /^time/.test(x)),
+      wait: h.findIndex((x) => /^wait/.test(x)),
+      notes: h.findIndex((x) => /^notes?$/.test(x)),
     };
-    if (Object.values(c).every((v) => v >= 0)) {
+    if (c.course >= 0 && c.inst >= 0 && c.days >= 0 && c.time >= 0) {
       hr = i;
       cols = c;
     }
