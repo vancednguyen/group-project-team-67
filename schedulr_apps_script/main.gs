@@ -1061,7 +1061,7 @@ function undoAllChanges() {
   const ui = SpreadsheetApp.getUi();
   const resp = ui.alert(
     "Undo tracked changes?",
-    "This steps each tracked cell back by one edit (its most recent change) and updates the note to show whatever history is left. The cell stays highlighted as long as history remains; once it's undone all the way back to its original value, the highlight clears automatically. Cells changed by a bulk edit (paste/fill) don't have a captured previous value, so that edit is dropped from the note without changing the cell's value.",
+    "This steps each tracked cell back by one edit (its most recent change) and updates the note to show whatever history is left. The cell stays highlighted as long as history remains; once it's undone all the way back to its original value, the highlight clears automatically.",
     ui.ButtonSet.YES_NO,
   );
   if (resp !== ui.Button.YES) return;
