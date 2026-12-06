@@ -330,7 +330,7 @@ function parseSlot_(s) {
   const m = String(s)
     .trim()
     .match(
-      /^([A-Za-z]+)\s+(\d{1,2}:\d{2}\s*[AP]M)\s*-\s*(\d{1,2}:\d{2}\s*[AP]M)$/i,
+      /^([A-Za-z]+)\s*[\u2014\u2013-]?\s*(\d{1,2}:\d{2}\s*[AP]M)\s*[\u2014\u2013-]\s*(\d{1,2}:\d{2}\s*[AP]M)$/i,
     );
   if (!m) return null;
   const dayset = m[1].replace(/th/gi, "R").toUpperCase().split("").sort();
@@ -350,7 +350,7 @@ function splitSlots_(v) {
   // Friday slots are ignored
   return String(v || "")
     .split(",")
-    .map(parseSlot_)
+    .map((x) => parseSlot_(x.trim()))
     .filter((s) => s && !s.dayset.includes("F"));
 }
 
