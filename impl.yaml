@@ -1,8 +1,7 @@
 project_name: "Schedulr"
 project_type: "web"
 
-impl_claim: "Professor preferences submitted through a Google Form are cleaned and turned into a schedule that assigns each professor only to sections within their availability and max course load, with no overlapping time slots, and every manual edit to the schedule is recorded in a Change_Log with undo and accept."
-
+impl_claim: "Professor preferences submitted through a Google Form are used to fill a Generated Schedule that assigns each professor only to sections within their availability and max course load, with no overlapping time slots, and every manual edit to the schedule is recorded in a Change_Log with undo and accept."
 languages: ["javascript"]
 hardware_required: false
 
@@ -11,8 +10,7 @@ setup:
 build:
   - "https://docs.google.com/spreadsheets/d/1lojaKJ_upQNaAoNeLLrqR7sFTTfOgHD1zpiIz_9MTRs/copy?gid=1262351019#gid=1262351019"
   - https://docs.google.com/forms/d/1c1-GnMwr-utMf0g2aXyGNXCMN-2I2RFzwJoN2Vh1Mh8/copy
-  - "Apps Script runs inside Google Sheets. Push with clasp (see README Installation), then use the Schedulr menu in the Sheet: Clean preferences, Build faculty sheet, Generate schedule."
-
+  - "Apps Script runs inside Google Sheets. Push with clasp (see README Installation), then use the menus in the Sheet: Courses > Pull Semester Schedule, Courses > Create blank schedule, Schedulr > Build faculty sheet, Schedulr > Generate schedule."
 test:
   - "npm test"
 

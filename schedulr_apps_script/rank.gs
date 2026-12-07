@@ -1,3 +1,7 @@
+// NOTE: Ranks are entered MANUALLY by the admin in the Rank column (see README).
+// Nothing here runs automatically: updateRanks() and setupRankTrigger() overwrite
+// the Rank column, so do not install the trigger or call updateRanks() from onEdit
+// unless you want automatic ranking instead.
 // Rank column on the form responses sheet.
 // 1 = highest priority. Order: Seniority (High Priority > Senior > N/A/blank),
 // then earliest submission time. One rank per staff member (by email); if a

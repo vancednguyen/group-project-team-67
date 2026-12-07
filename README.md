@@ -16,22 +16,22 @@
 
 ## Project Description
 
-Departments plan CMPE and SE course offerings in manual spreadsheets, which makes it hard to balance faculty preferences, availability, and workload without creating conflicts. Schedulr runs inside Google Sheets: professors submit preferences through a Google Form, Apps Script scripts clean the responses, assign professors to course sections and time slots, and record every edit to the schedule so reviewers can see, undo, or accept changes.
+Departments plan CMPE and SE course offerings in manual spreadsheets, which makes it hard to balance faculty preferences, availability, and workload without creating conflicts. Schedulr runs inside Google Sheets: professors submit preferences through a Google Form, Apps Script scripts read the responses, assign professors to course sections and time slots, and record every edit to the schedule so reviewers can see, undo, or accept changes.
 
 ## Prototype Scope
 
 **_Works end to end now_**
 
-- Pipeline: Google Form → Clean preferences → Build faculty sheet → Generate schedule → ScheduleOutput sheet
-- Greedy assignment of professors to course sections and time slots, constrained by instructor availability, maximum teaching load, and time conflicts (a professor cannot hold two sections in the same term and slot)
-- Change tracking on schedule sheets
-- Course data tools (Courses menu): pull SJSU semester sections, update the schedule sheet from the SJSU Fall 2026 schedule, create a blank schedule from a pulled semester, fill a schedule from form responses, and compare room sizes against a Rooms sheet
+- Pipeline: Google Form → Courses > Pull Semester Schedule → Courses > Create blank schedule → Generate schedule → Generated Schedule sheet (instructor, days, time, and a Notes column explaining each assignment)
+- Greedy assignment of professors to course sections and time slots, constrained by instructor availability, cannot-teach slots, maximum teaching load, and time conflicts (a professor cannot hold two overlapping sections), with staff priority from the Rank column
+- Change tracking on schedule sheets (Schedulr > Change Tracking submenu)
+- Course data tools (Courses menu): pull SJSU semester sections, create a blank schedule from a pulled semester, fill a schedule from form responses, and compare room sizes against a Rooms sheet
 
 **_Incomplete / left for the Expo_**
 
 - Scheduling is greedy, with no optimization beyond that
 - Room planning is not integrated into schedule generation
-- No automated test suite yet
+- Change tracking and the Sheets UI are tested manually; scheduling logic is covered by automated tests
 
 ## System Architecture
 
@@ -119,17 +119,20 @@ Demo Sheet (Copyable Template): https://docs.google.com/spreadsheets/d/1lojaKJ_u
 
 Demo Form: https://forms.gle/BSXZEJVfRYdtAs1t9
 
-1. Submit sample responses through the Google Form. The sheet also needs a Courses sheet.
+1. Submit sample responses through the Google Form. The sheet also needs a Rooms sheet (room and student seats).
 2. In the Sheet, open the Schedulr menu and run in order:
 
-   | Step | Menu item           | What it does                                 |
-   | ---- | ------------------- | -------------------------------------------- |
-   | 1    | Clean preferences   | Parses and normalizes raw form responses     |
-   | 2    | Build faculty sheet | Extracts faculty availability and max load   |
-   | 3    | Generate schedule   | Assigns professors to courses and time slots |
+   | Step | Menu item                        | What it does                                                                            |
+   | ---- | -------------------------------- | --------------------------------------------------------------------------------------- |
+   | 1    | Courses > Pull Semester Schedule | Pulls SJSU sections for a semester and course group into a Pull\_ sheet                 |
+   | 2    | Courses > Create blank schedule  | Copies a Pull\_ sheet into Generated Schedule with days, times, and instructors cleared |
+   | 3    | Build faculty sheet              | Extracts each professor's blocked slots and max load                                    |
+   | 4    | Generate schedule                | Assigns professors to sections and time slots from the form responses                   |
 
-3. Read the result in the ScheduleOutput sheet.
-4. Edit any schedule cell, then use the change-tracking items in the Schedulr menu:
+   Staff priority comes from the Rank column on the form responses sheet (1 = highest, blank = last).
+
+3. Read the result in the Generated Schedule sheet.
+4. Edit any schedule cell, then use the items under Schedulr > Change Tracking:
 
 | Menu item           | What it does                                           |
 | ------------------- | ------------------------------------------------------ |
@@ -140,7 +143,7 @@ Demo Form: https://forms.gle/BSXZEJVfRYdtAs1t9
 | Accept All Changes  | Clears highlights and notes, keeps current values      |
 | Clear Change Log    | Wipes Change_Log rows (manual only)                    |
 
-5. The Courses menu contains: Update Courses, Comparing Room Size (Current Page), Create blank schedule, Pull Semester Schedule, and Fill in Responses.
+5. The Courses menu contains: Pull Semester Schedule, Create blank schedule, Fill in Responses, and Comparing Room Size (Current Page).
 
 ## Testing
 
@@ -202,18 +205,20 @@ Before the Project Expo on December 11:
 ```
 .
 ├── schedulr_apps_script/   # Apps Script source
-│   ├── main.gs             # Menu, cleaning, faculty, scheduling, change log
+│   ├── main.gs             # Menu, faculty sheet, change log
 │   ├── snapshotDiff.gs     # Bulk-edit tracking via hidden snapshot sheets
 │   ├── courses.gs          # Update schedule from SJSU site
 │   ├── pull_semester.gs    # Pull SJSU semester sections
 │   ├── blank_schedule.gs   # Create blank schedule from a pulled semester
-│   ├── fill_in.gs          # Fill schedule from form responses
+│   ├── fill_in.gs          # Fill schedule from form responses (assignment logic)
+│   ├── rank.gs             # Optional rank-suggestion helper (not run automatically; ranks are typed by hand)
 │   ├── compare_rooms.gs    # Compare section sizes with room capacities
+│   ├── help.gs             # In-sheet help dialog
 │   └── appsscript.json     # Manifest
 ├── docs/screenshots/       # Demo screenshots
 ├── Visualization/          # Design visuals
 ├── .github/workflows/      # CI and deploy workflows
-├── tests/                  # Tests (in development)
+├── tests/                  # Syntax check and automated tests (npm test)
 ├── .clasp.json.txt         # Clasp config template (copy to .clasp.json)
 └── README.md
 ```
