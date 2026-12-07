@@ -225,7 +225,7 @@ Before the Project Expo on December 11:
 
 ## License
 
-This project is licensed under the <FILL IN> License - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
 ---
 

@@ -1,25 +1,23 @@
-const subMenu = SpreadsheetApp.getUi()
-  .createMenu("Courses")
-  .addItem("Pull Semester Schedule", "pull_semester")
-  .addItem("Create blank schedule", "create_blank_schedule")
-  .addItem("Fill in Responses", "fill_in_responses")
-  .addSeparator()
-  .addItem("Comparing Room Size (Current Page)", "comparing_rooms_size");
-//.addItem("reset welcome", "resetWelcomeGuide")
-//.addItem("Update Courses", "update_courses")
-
-const changeMenu = SpreadsheetApp.getUi()
-  .createMenu("Change Tracking")
-  .addItem("View Change Log", "showChangeLog")
-  .addItem("View Changed Rows", "showChangedRows")
-  .addItem("Jump to Next Change", "jumpToNextChange")
-  .addSeparator()
-  .addItem("Accept All Changes", "acceptAllChanges")
-  .addItem("Undo Changes", "undoAllChanges")
-  .addSeparator()
-  .addItem("Clear Change Log", "clearChangeLog");
-
 function onOpen() {
+  const subMenu = SpreadsheetApp.getUi()
+    .createMenu("Courses")
+    .addItem("Pull Semester Schedule", "pull_semester")
+    .addItem("Create blank schedule", "create_blank_schedule")
+    .addItem("Fill in Responses", "fill_in_responses")
+    .addSeparator()
+    .addItem("Comparing Room Size (Current Page)", "comparing_rooms_size");
+
+  const changeMenu = SpreadsheetApp.getUi()
+    .createMenu("Change Tracking")
+    .addItem("View Change Log", "showChangeLog")
+    .addItem("View Changed Rows", "showChangedRows")
+    .addItem("Jump to Next Change", "jumpToNextChange")
+    .addSeparator()
+    .addItem("Accept All Changes", "acceptAllChanges")
+    .addItem("Undo Changes", "undoAllChanges")
+    .addSeparator()
+    .addItem("Clear Change Log", "clearChangeLog");
+
   SpreadsheetApp.getUi()
     .createMenu("Schedulr")
     .addItem("Help / How to use", "showWelcomeGuide")
@@ -204,359 +202,8 @@ function generateSchedule() {
 const NO_RANK = 9999; // blank/invalid Rank sorts after every ranked staff member
 
 // { email: rank } from the Rank column; blank/invalid = unranked; lowest rank wins if an email repeats
-function getFormRanks_(rawSheet) {
-  const values = rawSheet.getDataRange().getValues();
-  const headers = values[0].map(normalizeRawFormHeader_);
-  const emailCol = findRawFormHeader_(headers, [
-    "email",
-    "email_address",
-    "e_mail",
-  ]);
-  const rankCol = findRawFormHeader_(headers, ["rank"]);
-  const ranks = {};
-  if (emailCol === -1 || rankCol === -1) return ranks;
-
-  values.slice(1).forEach((row) => {
-    const email = String(row[emailCol] || "")
-      .trim()
-      .toLowerCase();
-    const rank = parseInt(row[rankCol], 10);
-    if (!email || !(rank >= 1)) return;
-    ranks[email] = Math.min(ranks[email] || NO_RANK, rank);
-  });
-  return ranks;
-}
 
 // [{ facultyId, courseCode, preferenceRank, preferredTime }] from the 1st/2nd/3rd choice columns
-function getFormPreferences_(rawSheet) {
-  const columns = getRawFormColumns_(rawSheet);
-  const values = rawSheet.getDataRange().getValues();
-  const seen = {};
-  const prefs = [];
-
-  values.slice(1).forEach((row) => {
-    const email = String(row[columns.email] || "")
-      .trim()
-      .toLowerCase();
-    if (!email) return;
-    columns.preferences.forEach((col, i) => {
-      if (col === -1) return;
-      const code = normalizeCourseCode_(row[col]);
-      const key = email + "|" + code;
-      if (!code || seen[key]) return;
-      seen[key] = true;
-      prefs.push({
-        facultyId: email,
-        courseCode: code,
-        preferenceRank: i + 1,
-        preferredTime: "",
-      });
-    });
-  });
-  return prefs;
-}
-
-function getNormalizedCourses_(sheet) {
-  const rows = sheetToObjects_(sheet);
-  return rows
-    .map((r) => ({
-      courseCode: normalizeCourseCode_(
-        pickField_(r, ["courseCode", "CourseCode", "course", "Course"]),
-      ),
-      courseName:
-        pickField_(r, [
-          "courseName",
-          "CourseName",
-          "course_title",
-          "Course_Title",
-          "title",
-          "Title",
-        ]) || "",
-      sectionsNeeded: Number(
-        pickField_(r, [
-          "sectionsNeeded",
-          "SectionsNeeded",
-          "section_amount",
-          "sectionAmount",
-          "sections",
-        ]) || 1,
-      ),
-      termsOffered: splitList_(
-        pickField_(r, [
-          "termsOffered",
-          "TermsOffered",
-          "term",
-          "Term",
-          "terms",
-        ]),
-      ),
-      allowedTimeSlots: splitList_(
-        pickField_(r, [
-          "valid_class_times",
-          "allowedTimeSlots",
-          "AllowedTimeSlots",
-          "allowedSlots",
-          "AllowedSlots",
-        ]),
-      ).map(normalizeTimeSlot_),
-      category: String(pickField_(r, ["category", "Category"]) || "").trim(),
-    }))
-    .map((r) => {
-      // These courses have multiple sections at the same time but are taught at the same time by one professor
-      const singleSectionCourses = ["CMPE 195A", "CMPE 195B"];
-      if (singleSectionCourses.includes(r.courseCode)) {
-        r.sectionsNeeded = 1;
-      }
-      return r;
-    })
-    .filter((r) => r.courseCode && Number(r.sectionsNeeded || 0) > 0);
-}
-
-function getNormalizedFaculty_(sheet) {
-  const rows = sheetToObjects_(sheet);
-
-  return rows
-    .map((r) => {
-      const email = String(pickField_(r, ["email", "Email"]) || "")
-        .trim()
-        .toLowerCase();
-      return {
-        facultyId: email,
-        email: email,
-        unavailableSlots: splitList_(
-          pickField_(r, [
-            "unavailableSlots",
-            "UnavailableSlots",
-            "blockedSlots",
-            "BlockedSlots",
-          ]),
-        ).map(normalizeTimeSlot_),
-        maxLoad: Number(
-          pickField_(r, ["maxLoad", "MaxLoad", "maxCourses", "Max Courses"]) ||
-            0,
-        ),
-      };
-    })
-    .filter((r) => r.facultyId);
-}
-
-function getNormalizedTimeSlots_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const coursesSheet = ss.getSheetByName("Courses");
-  if (!coursesSheet) return [];
-
-  const rows = sheetToObjects_(coursesSheet);
-  const slots = [];
-
-  rows.forEach((r) => {
-    const times = String(
-      pickField_(r, ["valid_class_times", "allowedTimeSlots"]) || "",
-    ).trim();
-    if (!times) return;
-    times
-      .split(",")
-      .map((t) => t.trim())
-      .filter(Boolean)
-      .forEach((t) => {
-        if (!slots.includes(t)) slots.push(t);
-      });
-  });
-
-  return slots;
-}
-
-function compareExpandedCourses_(a, b, preferences) {
-  const aPref = countPreferenceMatches_(a.courseCode, preferences);
-  const bPref = countPreferenceMatches_(b.courseCode, preferences);
-  if (aPref !== bPref) return aPref - bPref;
-
-  return a.courseCode.localeCompare(b.courseCode);
-}
-
-function compareCandidatesForSlot_(
-  a,
-  b,
-  course,
-  term,
-  slot,
-  preferences,
-  facultyLoad,
-) {
-  return (
-    scoreCandidateChoice_(a, course, term, slot, preferences, facultyLoad) -
-    scoreCandidateChoice_(b, course, term, slot, preferences, facultyLoad)
-  );
-}
-
-function scoreCandidateChoice_(
-  faculty,
-  course,
-  term,
-  slot,
-  preferences,
-  facultyLoad,
-) {
-  const prefScore = getPreferenceScore_(
-    faculty.facultyId,
-    course.courseCode,
-    preferences,
-  );
-  const timeScore = getPreferredTimeScore_(
-    faculty.facultyId,
-    slot,
-    preferences,
-  );
-  const loadScore = Number(facultyLoad[faculty.facultyId] || 0);
-
-  const rankScore = Math.min(Number(faculty.rank) || NO_RANK, NO_RANK);
-
-  // course preference first, then staff rank (lower number wins ties), then time, then load
-  return prefScore * 1000000 + rankScore * 100 + timeScore * 10 + loadScore;
-}
-
-function buildAssignmentNote_(
-  facultyId,
-  courseCode,
-  timeSlot,
-  preferences,
-  rank,
-) {
-  const courseRank = getPreferenceScore_(facultyId, courseCode, preferences);
-  const timeRank = getPreferredTimeScore_(facultyId, timeSlot, preferences);
-
-  const notes = [];
-  if (courseRank < 999) notes.push("course preference rank " + courseRank);
-  else notes.push("no stated preference for this course");
-
-  if (timeRank === 0) notes.push("preferred time matched");
-  else notes.push("standard slot assigned");
-
-  notes.push(rank && rank < NO_RANK ? "staff rank " + rank : "no staff rank");
-
-  return notes.join("; ");
-}
-
-function countPreferenceMatches_(courseCode, preferences) {
-  return preferences.filter(
-    (p) =>
-      normalizeCourseCode_(p.courseCode) === normalizeCourseCode_(courseCode),
-  ).length;
-}
-
-function getPreferenceScore_(facultyId, courseCode, preferences) {
-  const row = preferences.find(
-    (p) =>
-      String(p.facultyId).trim() === String(facultyId).trim() &&
-      normalizeCourseCode_(p.courseCode) === normalizeCourseCode_(courseCode),
-  );
-  return row ? Number(row.preferenceRank || 999) : 999;
-}
-
-function getPreferredTimeScore_(facultyId, timeSlot, preferences) {
-  const rows = preferences.filter(
-    (p) => String(p.facultyId).trim() === String(facultyId).trim(),
-  );
-  if (!rows.length) return 1;
-  const match = rows.find(
-    (r) =>
-      String(r.preferredTime).trim() &&
-      normalizeTimeSlot_(r.preferredTime) === normalizeTimeSlot_(timeSlot),
-  );
-  return match ? 0 : 1;
-}
-
-function isUnavailableForSlot_(faculty, timeSlot) {
-  if (!timeSlot) return false;
-  return faculty.unavailableSlots.includes(normalizeTimeSlot_(timeSlot));
-}
-
-function isOverloaded_(faculty, facultyLoad) {
-  const max = Number(faculty.maxLoad || 0);
-  if (max <= 0) return false;
-  return (facultyLoad[faculty.facultyId] || 0) >= max;
-}
-
-function hasTimeConflict_(faculty, term, timeSlot, facultyAssignments) {
-  if (!timeSlot) return false;
-  const assignments = facultyAssignments[faculty.facultyId] || [];
-  return assignments.some(
-    (a) =>
-      String(a.term).trim() === String(term).trim() &&
-      normalizeTimeSlot_(a.timeSlot) === normalizeTimeSlot_(timeSlot),
-  );
-}
-
-function expandCourses_(courses) {
-  const expanded = [];
-  courses.forEach((course) => {
-    const count = Number(course.sectionsNeeded || 1);
-    for (let i = 1; i <= count; i++) {
-      expanded.push({
-        courseCode: course.courseCode,
-        courseName: course.courseName,
-        termsOffered: course.termsOffered,
-        allowedTimeSlots: course.allowedTimeSlots,
-        category: course.category,
-        section: i,
-      });
-    }
-  });
-  return expanded;
-}
-
-function ensureFacultySheetReady_(ss, rawSheet) {
-  let sheet = ss.getSheetByName("Faculty");
-  if (!sheet || sheet.getLastRow() < 2) {
-    buildFacultySheet();
-    sheet = ss.getSheetByName("Faculty");
-  }
-  return sheet;
-}
-
-function sheetToObjects_(sheet) {
-  const values = sheet.getDataRange().getValues();
-  if (!values.length) return [];
-  const headers = values.shift().map((h) => String(h).trim());
-  return values
-    .filter((row) => row.some((cell) => String(cell).trim() !== ""))
-    .map((row) => {
-      const obj = {};
-      headers.forEach((header, index) => (obj[header] = row[index]));
-      return obj;
-    });
-}
-
-function writeSheet_(ss, name, headers, rows) {
-  const sheet = getOrCreateSheet_(ss, name);
-  clearTrackedChangesForSheet_(ss, name);
-  sheet.clearContents();
-  sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-  if (rows.length) {
-    sheet.getRange(2, 1, rows.length, headers.length).setValues(rows);
-  }
-  styleOutputSheet_(sheet);
-}
-
-function writeSingleColumnBlock_(sheet, startRow, col, rows) {
-  if (rows.length) {
-    sheet.getRange(startRow, col, rows.length, 1).setValues(rows);
-  }
-}
-
-function pickField_(obj, aliases) {
-  for (let i = 0; i < aliases.length; i++) {
-    if (Object.prototype.hasOwnProperty.call(obj, aliases[i]))
-      return obj[aliases[i]];
-  }
-  return "";
-}
-
-function splitList_(value) {
-  return String(value || "")
-    .split(",")
-    .map((x) => String(x).trim())
-    .filter(Boolean);
-}
 
 function splitMultiSelect_(value) {
   return String(value || "")
@@ -566,19 +213,6 @@ function splitMultiSelect_(value) {
     .filter(
       (x) => x.toLowerCase() !== "none" && x.toLowerCase() !== "no preference",
     );
-}
-
-function uniqueList_(arr) {
-  const seen = {};
-  const out = [];
-  arr.forEach((item) => {
-    const key = String(item);
-    if (!seen[key]) {
-      seen[key] = true;
-      out.push(item);
-    }
-  });
-  return out;
 }
 
 function normalizeCourseCode_(value) {
@@ -597,21 +231,8 @@ function normalizeTimeSlot_(value) {
     .trim();
 }
 
-function normalizeBoolean_(value) {
-  const v = String(value || "")
-    .trim()
-    .toUpperCase();
-  return v === "TRUE" || v === "YES" || v === "Y" || v === "1";
-}
-
 function getOrCreateSheet_(ss, name) {
   return ss.getSheetByName(name) || ss.insertSheet(name);
-}
-
-function mustGetSheet_(ss, name) {
-  const sheet = ss.getSheetByName(name);
-  if (!sheet) throw new Error("Missing sheet: " + name);
-  return sheet;
 }
 
 function styleOutputSheet_(sheet) {
@@ -807,28 +428,6 @@ function refreshChangedRowsSheet_() {
       });
     outRow++;
   });
-}
-
-function clearTrackedChangesForSheet_(ss, sheetName) {
-  const sheet = ss.getSheetByName(sheetName);
-  if (sheet) {
-    const dataRange = sheet.getDataRange();
-    if (dataRange.getNumRows() > 0 && dataRange.getNumColumns() > 0) {
-      dataRange.setBackground(null);
-      dataRange.clearNote();
-    }
-  }
-
-  const props = PropertiesService.getDocumentProperties();
-  const raw = props.getProperty("pendingChanges");
-  if (!raw) return;
-  const map = JSON.parse(raw);
-  const filtered = {};
-  Object.keys(map).forEach((id) => {
-    if (id.split("!")[0] !== sheetName) filtered[id] = map[id];
-  });
-  props.setProperty("pendingChanges", JSON.stringify(filtered));
-  refreshChangedRowsSheet_();
 }
 
 function addPendingChange_(
