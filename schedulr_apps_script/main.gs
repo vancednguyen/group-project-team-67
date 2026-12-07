@@ -8,22 +8,28 @@ const subMenu = SpreadsheetApp.getUi()
 //.addItem("reset welcome", "resetWelcomeGuide")
 //.addItem("Update Courses", "update_courses")
 
+const changeMenu = SpreadsheetApp.getUi()
+  .createMenu("Change Tracking")
+  .addItem("View Change Log", "showChangeLog")
+  .addItem("View Changed Rows", "showChangedRows")
+  .addItem("Jump to Next Change", "jumpToNextChange")
+  .addSeparator()
+  .addItem("Accept All Changes", "acceptAllChanges")
+  .addItem("Undo Changes", "undoAllChanges")
+  .addSeparator()
+  .addItem("Clear Change Log", "clearChangeLog");
+
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu("Schedulr")
+    .addItem("Help / How to use", "showWelcomeGuide")
+    .addSeparator()
+    .addSubMenu(subMenu)
     .addItem("Build faculty sheet", "buildFacultySheet")
     .addItem("Generate schedule", "generateSchedule")
-    .addSubMenu(subMenu)
-    .addSeparator()
-    .addItem("Help / How to use", "showWelcomeGuide")
     // .addItem("Generate course overview", "generateCourseOverview") // dont need for now
     .addSeparator()
-    .addItem("View Change Log", "showChangeLog")
-    .addItem("View Changed Rows", "showChangedRows")
-    .addItem("Clear Change Log", "clearChangeLog")
-    .addItem("Jump to Next Change", "jumpToNextChange")
-    .addItem("Accept All Changes", "acceptAllChanges")
-    .addItem("Undo Changes", "undoAllChanges")
+    .addSubMenu(changeMenu)
     .addToUi();
 
   try {
