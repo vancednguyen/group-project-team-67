@@ -25,4 +25,4 @@ demo:
   screenshots:
     ["docs/screenshots/schedule.png", "docs/screenshots/changelog.png"]
 
-notes: "The system runs inside Google Sheets and needs a Google account and clasp login, which an automated grader will not have, so there is no mock mode yet. The test step is a syntax check of all Apps Script files; automated unit tests are in progress and verification is currently manual (see README Testing). Deployment to Apps Script is by clasp (deploy.yml) and needs repository secrets CLASPRC_JSON and CLASP_JSON, which are not committed."
+notes: "The system runs inside Google Sheets and needs a Google account and clasp login, which an automated grader will not have, so there is no mock mode. npm test runs a syntax check of all Apps Script files plus automated tests that load the real scripts into Node with stubbed Google services and check the scheduling constraints (max load, availability, no overlapping slots, rank priority). Change tracking and the Sheets UI are verified manually (see README Testing). Deployment to Apps Script is by clasp (deploy.yml) and needs repository secrets CLASPRC_JSON and CLASP_JSON, which are not committed."

@@ -96,18 +96,20 @@ Copy-Item .clasp.json.txt .clasp.json
 ```bash
 clasp push
 ```
+
 ## Installation (Local)
+
 1. Make a copy of the sheets and form
-https://docs.google.com/spreadsheets/d/1lojaKJ_upQNaAoNeLLrqR7sFTTfOgHD1zpiIz_9MTRs/copy?gid=402727775#gid=402727775  || 
-https://docs.google.com/forms/d/1c1-GnMwr-utMf0g2aXyGNXCMN-2I2RFzwJoN2Vh1Mh8/copy
+   https://docs.google.com/spreadsheets/d/1lojaKJ_upQNaAoNeLLrqR7sFTTfOgHD1zpiIz_9MTRs/copy?gid=402727775#gid=402727775 ||
+   https://docs.google.com/forms/d/1c1-GnMwr-utMf0g2aXyGNXCMN-2I2RFzwJoN2Vh1Mh8/copy
 
 2. Get permission by going to setting in apps script and turning on Google App Script API
-https://script.google.com/home/usersettings
+   https://script.google.com/home/usersettings
 
 3. Link the form to the sheet and publish the sheet.
 
-4. Back on the google sheet, delete the Form Responses 1 and change the newest Form Responses to Form Responses 1 
-i.e - Form Responses 5 -> Form Responses 1 (this will be fixed)
+4. Back on the google sheet, delete the Form Responses 1 and change the newest Form Responses to Form Responses 1
+   i.e - Form Responses 5 -> Form Responses 1 (this will be fixed)
 
 ## Running the Prototype
 
@@ -141,30 +143,24 @@ Demo Form: https://forms.gle/BSXZEJVfRYdtAs1t9
 5. The Courses menu contains: Update Courses, Comparing Room Size (Current Page), Create blank schedule, Pull Semester Schedule, and Fill in Responses.
 
 ## Testing
-Google auth only allows for syntax changing so run npm test in project terminal to test
 
 ```bash
+npm ci
 npm test
 ```
-Automated tests are not currently included. To test manually:
+
+`npm test` runs a syntax check on every Apps Script file, then the automated tests in `tests/`. The tests load the real `.gs` files into Node with stubbed Google services, so no Google account is needed.
+
+- `unit.test.mjs`: ranking, slot parsing and overlap, normalizers, SJSU schedule parsers
+- `schedule_constraints.test.mjs`: runs `runFill()` on mock sheets across ~100 randomized scenarios and checks max load, availability, cannot-teach slots, no overlapping time slots, and rank priority
+
+Change tracking (`onEdit`, undo, accept) and the Sheets UI are verified manually:
 
 1. Submit sample responses through the Google Form.
-2. On the Google form click the three dots (top right corner next to profile icon)
-3. Then click on Apps Script.
-4. Click on adding_test_data and change.
-```bash
-const N = 2; 
-```
-to however many test response wanted. Warning the bigger the number the longer it takes
-5. if changed save the Appscript.
-6. click on randomEmail and change it to submitTestResponses then run.
-7. Back on the sheets Run Clean preferences.
-8. Run Build faculty sheet.
-9. Run Generate schedule.
-10. Confirm that ScheduleOutput contains assigned professors and time slots.
-11. Confirm no professor is assigned to two sections in the same term and time slot.
-12. Edit a schedule cell and confirm the change appears in Change_Log.
-13. Test Undo Changes and Accept All Changes.
+2. Run Build faculty sheet, then Courses > Create blank schedule, then Generate schedule.
+3. Confirm no professor has two overlapping sections.
+4. Edit a schedule cell and confirm it appears in Change_Log.
+5. Test Undo Changes and Accept All Changes.
 
 ## Demo
 
@@ -197,7 +193,6 @@ Keeps track of changes made in different sheets.
 Before the Project Expo on December 11:
 
 - Integrate room data into the broader schedule
-- Add automated tests and run them in CI
 - Write a user guide for staff who will use the Sheet
 - Improve the assignment algorithm beyond greedy
 - Confirm with the advisor how the department schedules today and adjust the model
