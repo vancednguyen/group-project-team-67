@@ -4,7 +4,7 @@ const subMenu = SpreadsheetApp.getUi()
   .addItem("Create blank schedule", "create_blank_schedule")
   .addItem("Fill in Responses", "fill_in_responses")
   .addSeparator()
-  .addItem("Comparing Room Size (Current Page)", "comparing_room_size");
+  .addItem("Comparing Room Size (Current Page)", "comparing_rooms_size");
 //.addItem("reset welcome", "resetWelcomeGuide")
 //.addItem("Update Courses", "update_courses")
 
