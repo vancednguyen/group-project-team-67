@@ -1,6 +1,6 @@
 {
   "scripts": {
-    "test": "node tests/syntax_check.mjs"
+    "test": "node tests/syntax_check.mjs && node --test"
   },
   "devDependencies": {
     "@types/google-apps-script": "^2.0.8"
