@@ -1,6 +1,6 @@
 # Schedulr
 
-> A constraint-based faculty scheduling tool that automatically assigns professors to courses and generates time slots based on preferences and availability.
+> A constraint-based faculty scheduling tool that assigns professors to course sections and time slots based on their preferences, availability, and staff rank.
 
 ## Team
 
@@ -16,33 +16,34 @@
 
 ## Project Description
 
-Departments plan CMPE and SE course offerings in manual spreadsheets, which makes it hard to balance faculty preferences, availability, and workload without creating conflicts. Schedulr runs inside Google Sheets: professors submit preferences through a Google Form, Apps Script scripts read the responses, assign professors to course sections and time slots, and record every edit to the schedule so reviewers can see, undo, or accept changes.
+Departments plan CMPE and SE course offerings in manual spreadsheets, which makes it hard to balance faculty preferences, availability, and workload without creating conflicts. Schedulr runs inside Google Sheets: professors submit preferences through a Google Form, Apps Script pulls the real SJSU section list, builds a blank schedule with room capacities, fills in instructors, days, and times from the form responses, and records every edit so reviewers can see, undo, or accept changes.
 
 ## Prototype Scope
 
 **_Works end to end now_**
 
-- Pipeline: Google Form → Courses > Pull Semester Schedule → Courses > Create blank schedule → Generate schedule → Generated Schedule sheet (instructor, days, time, and a Notes column explaining each assignment)
-- Greedy assignment of professors to course sections and time slots, constrained by instructor availability, cannot-teach slots, maximum teaching load, and time conflicts (a professor cannot hold two overlapping sections), with staff priority from the Rank column
-- Change tracking on schedule sheets (Schedulr > Change Tracking submenu)
-- Course data tools (Courses menu): pull SJSU semester sections, create a blank schedule from a pulled semester, fill a schedule from form responses, and compare room sizes against a Rooms sheet
+- Pipeline: Google Form → Pull semester schedule → Create blank schedule → Generate schedule → `Generated Schedule` sheet (instructor, days, time, and a Notes column explaining each assignment)
+- Greedy assignment of professors to sections. Each professor is placed only in slots inside their availability, outside their "cannot teach" slots, within their maximum course load, and never in two overlapping day/time slots
+- Staff priority from a manually entered `Rank` column on the form responses sheet (1 = highest, blank = last). Rank decides who is placed first
+- Change tracking on all schedule sheets: edited cells are highlighted with a note showing the history, every edit is written to `Change_Log` (grouped by day, newest first), and changes can be undone one step at a time or accepted
+- Course data tools (Courses menu): pull SJSU sections (undergraduate only), create a blank schedule from a pulled semester using room capacities from the `Rooms` sheet, fill a schedule from form responses, and compare room sizes to find possible room swaps
 
 **_Incomplete / left for the Expo_**
 
 - Scheduling is greedy, with no optimization beyond that
-- Room planning is not integrated into schedule generation
-- Change tracking and the Sheets UI are tested manually; scheduling logic is covered by automated tests
+- Room planning is not integrated into schedule generation (rooms are only used for capacity and the swap report)
+- No automated unit tests yet; `npm test` is a syntax check only
 
 ## System Architecture
 
 ![System Architecture](docs/screenshots/sysarch.png)
 
-All logic lives in Google Apps Script bound to one Google Sheet. Change tracking uses onEdit plus hidden `_snap_<SheetName>` mirror sheets to recover old values on bulk edits. Code is synced to Apps Script with clasp.
+All logic lives in Google Apps Script bound to one Google Sheet. Change tracking uses `onEdit` plus hidden `_snap_<SheetName>` mirror sheets to recover old values on bulk edits (paste, fill, delete). Code is synced to Apps Script with clasp.
 
 ## Prerequisites
 
 - Google account with access to the Schedulr Google Sheet and Form
-- Node.js 20 or newer (the deploy workflow uses Node 20) and npm
+- Node.js 20 or newer (CI and deploy use Node 20) and npm
 - clasp CLI
 - Git
 
@@ -82,7 +83,7 @@ Windows (PowerShell)
 Copy-Item .clasp.json.txt .clasp.json
 ```
 
-5. Open .clasp.json and replace the placeholder with your Apps Script Script ID (in the Sheet: Extensions → Apps Script → Project Settings → Script ID):
+5. Open `.clasp.json` and replace the placeholder with your Apps Script Script ID (in the Sheet: Extensions → Apps Script → Project Settings → Script ID):
 
 ```json
 {
@@ -97,19 +98,26 @@ Copy-Item .clasp.json.txt .clasp.json
 clasp push
 ```
 
+7. One-time authorization and triggers. In the Apps Script editor, run each of these once:
+
+   | Function                  | Why                                                                                   |
+   | ------------------------- | ------------------------------------------------------------------------------------- |
+   | `authorizeSchedulr`       | Grants permission to fetch the SJSU schedule pages (needed by Pull Semester Schedule) |
+   | `installStructureTrigger` | Rebuilds change-tracking snapshots when rows or columns are inserted or deleted       |
+
 ## Installation (Local)
 
-1. Make a copy of the sheets and form
-   https://docs.google.com/spreadsheets/d/1lojaKJ_upQNaAoNeLLrqR7sFTTfOgHD1zpiIz_9MTRs/copy?gid=402727775#gid=402727775 ||
-   https://docs.google.com/forms/d/1c1-GnMwr-utMf0g2aXyGNXCMN-2I2RFzwJoN2Vh1Mh8/copy
+1. Make a copy of the sheet and the form:
+   - Sheet: https://docs.google.com/spreadsheets/d/1lojaKJ_upQNaAoNeLLrqR7sFTTfOgHD1zpiIz_9MTRs/copy?gid=402727775#gid=402727775
+   - Form: https://docs.google.com/forms/d/1c1-GnMwr-utMf0g2aXyGNXCMN-2I2RFzwJoN2Vh1Mh8/copy
 
-2. Get permission by going to setting in apps script and turning on Google App Script API
-   https://script.google.com/home/usersettings
+2. Turn on the Google Apps Script API: https://script.google.com/home/usersettings
 
-3. Link the form to the sheet and publish the sheet.
+3. Link the form to the copied sheet (Form → Responses → Link to Sheets) and publish the sheet.
 
-4. Back on the google sheet, delete the Form Responses 1 and change the newest Form Responses to Form Responses 1
-   i.e - Form Responses 5 -> Form Responses 1 (this will be fixed)
+4. The scripts find the response tab by its column headers (Email plus course-choice columns), so the tab does not need to be named `Form Responses 1`. If a response tab such as `Form Responses 2` is not picked up, delete the old response tabs so only one remains.
+
+5. Run the one-time functions from step 7 above (`authorizeSchedulr`, `installStructureTrigger`) in the copied sheet's Apps Script project.
 
 ## Running the Prototype
 
@@ -119,51 +127,52 @@ Demo Sheet (Copyable Template): https://docs.google.com/spreadsheets/d/1lojaKJ_u
 
 Demo Form: https://forms.gle/BSXZEJVfRYdtAs1t9
 
-1. Submit sample responses through the Google Form. The sheet also needs a Rooms sheet (room and student seats).
-2. In the Sheet, open the Schedulr menu and run in order:
+The sheet needs a `Rooms` sheet (columns Room and Student Seats) and form responses that include Email, first/second/third choice course, availability, time slots you cannot teach, maximum courses, and seniority.
 
-   | Step | Menu item                        | What it does                                                                            |
-   | ---- | -------------------------------- | --------------------------------------------------------------------------------------- |
-   | 1    | Courses > Pull Semester Schedule | Pulls SJSU sections for a semester and course group into a Pull\_ sheet                 |
-   | 2    | Courses > Create blank schedule  | Copies a Pull\_ sheet into Generated Schedule with days, times, and instructors cleared |
-   | 3    | Build faculty sheet              | Extracts each professor's blocked slots and max load                                    |
-   | 4    | Generate schedule                | Assigns professors to sections and time slots from the form responses                   |
+1. Submit sample responses through the Google Form.
+2. On the form responses sheet, enter each staff member's `Rank` manually (1 = highest priority, blank = last).
+3. In the Sheet, open the **Schedulr** menu and run in order:
 
-   Staff priority comes from the Rank column on the form responses sheet (1 = highest, blank = last).
+   | Step | Menu item                        | What it does                                                                                                                             |
+   | ---- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+   | 1    | Courses → Pull Semester Schedule | Pulls SJSU sections for a chosen semester, year, and course group into a new `Pull_...` sheet                                            |
+   | 2    | Courses → Create blank schedule  | Copies a `Pull_` sheet to `Generated Schedule`, clears days, time, and instructor, and sets Open Seats to the room capacity from `Rooms` |
+   | 3    | Build faculty sheet              | Builds a `Faculty` sheet with each professor's email, unavailable slots, and max load                                                    |
+   | 4    | Generate schedule                | Fills instructor, days, time, and Notes on `Generated Schedule` from the form responses                                                  |
 
-3. Read the result in the Generated Schedule sheet.
-4. Edit any schedule cell, then use the items under Schedulr > Change Tracking:
+   `Courses → Fill in Responses` does the same fill as Generate schedule but lets you choose which response sheet and schedule sheet to use.
 
-| Menu item           | What it does                                           |
-| ------------------- | ------------------------------------------------------ |
-| View Change Log     | Opens Change_Log, grouped by day, newest first         |
-| View Changed Rows   | Shows the full row for every row with a tracked change |
-| Jump to Next Change | Moves to the next highlighted cell                     |
-| Undo Changes        | Steps a changed cell back one edit at a time           |
-| Accept All Changes  | Clears highlights and notes, keeps current values      |
-| Clear Change Log    | Wipes Change_Log rows (manual only)                    |
+4. Read the result in the `Generated Schedule` sheet. The Notes column says which choice each professor got, whether the day/time fits their availability, and their rank.
+5. Edit any schedule cell, then use the change-tracking items in the Schedulr menu:
 
-5. The Courses menu contains: Pull Semester Schedule, Create blank schedule, Fill in Responses, and Comparing Room Size (Current Page).
+   | Menu item           | What it does                                           |
+   | ------------------- | ------------------------------------------------------ |
+   | View Change Log     | Opens `Change_Log`, grouped by day, newest first       |
+   | View Changed Rows   | Shows the full row for every row with a tracked change |
+   | Jump to Next Change | Moves to the next highlighted cell                     |
+   | Undo Changes        | Steps each changed cell back one edit                  |
+   | Accept All Changes  | Clears highlights and notes, keeps current values      |
+   | Clear Change Log    | Wipes `Change_Log` rows (manual only)                  |
+
+6. To look for room swaps, open a schedule sheet (first columns Course, Section, Days, with Times, Location, and Open Seats) and run **Courses → Comparing Room Size (Current Page)**. It lists sections with 0 open seats that could trade rooms with a section at the same day and time that has more than 2 open seats and a room at least as large. Results go to `Room_Swap_Options`.
+7. **Help / How to use** opens an in-sheet guide.
+
+A longer walkthrough for instructors is in [docs/tutorial_guide_doc.md](docs/tutorial_guide_doc.md).
 
 ## Testing
 
-```bash
-npm ci
-npm test
-```
+`npm test` runs `tests/syntax_check.mjs`, which syntax-checks every `.gs` file in `schedulr_apps_script/`. Google authentication means the scripts cannot be executed outside Google Sheets, so behavior is verified manually. CI (`.github/workflows/ci.yml`) runs `npm test` on every push and pull request to `main`.
 
-`npm test` runs a syntax check on every Apps Script file, then the automated tests in `tests/`. The tests load the real `.gs` files into Node with stubbed Google services, so no Google account is needed.
+Automated unit tests are not included yet. To test manually:
 
-- `unit.test.mjs`: ranking, slot parsing and overlap, normalizers, SJSU schedule parsers
-- `schedule_constraints.test.mjs`: runs `runFill()` on mock sheets across ~100 randomized scenarios and checks max load, availability, cannot-teach slots, no overlapping time slots, and rank priority
-
-Change tracking (`onEdit`, undo, accept) and the Sheets UI are verified manually:
-
-1. Submit sample responses through the Google Form.
-2. Run Build faculty sheet, then Courses > Create blank schedule, then Generate schedule.
-3. Confirm no professor has two overlapping sections.
-4. Edit a schedule cell and confirm it appears in Change_Log.
-5. Test Undo Changes and Accept All Changes.
+1. Submit sample responses through the Google Form. To generate many at once: on the form, open the three-dot menu → Apps Script, set `const N = 2;` in `adding_test_data` to the number of test responses wanted (larger numbers take longer), save, select `submitTestResponses` instead of `randomEmail`, and run it.
+2. Enter a `Rank` for the test professors on the form responses sheet.
+3. Run Courses → Pull Semester Schedule, then Courses → Create blank schedule.
+4. Run Build faculty sheet, then Generate schedule.
+5. Confirm `Generated Schedule` contains assigned professors, days, and times.
+6. Confirm no professor is assigned to two sections with overlapping days and times, and no professor exceeds their maximum load.
+7. Edit a schedule cell and confirm the change appears in `Change_Log`.
+8. Test Undo Changes and Accept All Changes.
 
 ## Demo
 
@@ -183,20 +192,20 @@ Keeps track of changes made in different sheets.
 
 ## Technical Stack
 
-| Category  | Technology         |
-| --------- | ------------------ |
-| Backend   | Google Apps Script |
-| Data      | Google Sheets      |
-| Input     | Google Forms       |
-| Scripting | JavaScript         |
-| Tools     | Git, clasp         |
+| Category  | Technology                 |
+| --------- | -------------------------- |
+| Backend   | Google Apps Script         |
+| Data      | Google Sheets              |
+| Input     | Google Forms               |
+| Scripting | JavaScript                 |
+| Tools     | Git, clasp, GitHub Actions |
 
 ## What's Next
 
 Before the Project Expo on December 11:
 
-- Integrate room data into the broader schedule
-- Write a user guide for staff who will use the Sheet
+- Integrate room data into schedule generation (currently only used for capacity and swap suggestions)
+- Add automated unit tests and run them in CI
 - Improve the assignment algorithm beyond greedy
 - Confirm with the advisor how the department schedules today and adjust the model
 
@@ -204,28 +213,29 @@ Before the Project Expo on December 11:
 
 ```
 .
-├── schedulr_apps_script/   # Apps Script source
-│   ├── main.gs             # Menu, faculty sheet, change log
+├── schedulr_apps_script/   # Apps Script source (pushed by clasp)
+│   ├── main.gs             # Menu, form parsing, faculty sheet, change log
 │   ├── snapshotDiff.gs     # Bulk-edit tracking via hidden snapshot sheets
-│   ├── courses.gs          # Update schedule from SJSU site
+│   ├── fill_in.gs          # Fill schedule from form responses
 │   ├── pull_semester.gs    # Pull SJSU semester sections
 │   ├── blank_schedule.gs   # Create blank schedule from a pulled semester
-│   ├── fill_in.gs          # Fill schedule from form responses (assignment logic)
-│   ├── rank.gs             # Optional rank-suggestion helper (not run automatically; ranks are typed by hand)
 │   ├── compare_rooms.gs    # Compare section sizes with room capacities
+│   ├── courses.gs          # Update schedule from the SJSU Fall 2026 page (not in the menu)
+│   ├── rank.gs             # Automatic rank calculation (not wired in; rank is entered manually)
 │   ├── help.gs             # In-sheet help dialog
 │   └── appsscript.json     # Manifest
-├── docs/screenshots/       # Demo screenshots
+├── schedule_generator/     # Early prototype of the generator (not pushed)
+├── tests/                  # syntax_check.mjs (npm test)
+├── docs/                   # Instructor guide and screenshots
 ├── Visualization/          # Design visuals
 ├── .github/workflows/      # CI and deploy workflows
-├── tests/                  # Syntax check and automated tests (npm test)
 ├── .clasp.json.txt         # Clasp config template (copy to .clasp.json)
 └── README.md
 ```
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the <FILL IN> License - see the [LICENSE](LICENSE) file for details.
 
 ---
 
